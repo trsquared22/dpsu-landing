@@ -19,10 +19,10 @@ function Field({
   className?: string;
 }) {
   return (
-    <div className={className}>
-      <label className={labelClass}>{label}</label>
+    <label className={`block ${className}`}>
+      <span className={labelClass}>{label}</span>
       {children}
-    </div>
+    </label>
   );
 }
 
@@ -30,6 +30,7 @@ export default function MembershipPage() {
   const [formData, setFormData] = useState<MembershipFormData>(emptyMembershipForm);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
+  const [confirmationSent, setConfirmationSent] = useState(true);
 
   function handleChange(e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     const { name, value, type } = e.target;
@@ -51,10 +52,11 @@ export default function MembershipPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
       });
-      const result = await res.json();
+      const result = await res.json().catch(() => ({ ok: false }));
       if (!res.ok || !result.ok) {
         throw new Error(result.error || "Something went wrong. Please try again.");
       }
+      setConfirmationSent(result.confirmationSent !== false);
       setStatus("success");
     } catch (err) {
       setStatus("error");
@@ -74,9 +76,21 @@ export default function MembershipPage() {
           >
             <h1 className="mb-4 text-3xl font-bold md:text-4xl">Application received!</h1>
             <p className="mb-8 text-neutral-600">
-              Thank you for applying to the Dominica Public Service Union. We&rsquo;ve emailed a confirmation to{" "}
-              <span className="font-medium text-neutral-900">{formData.email}</span>, and our team will follow up
-              soon.
+              Thank you for applying to the Dominica Public Service Union.{" "}
+              {confirmationSent ? (
+                <>
+                  We&rsquo;ve emailed a confirmation to{" "}
+                  <span className="font-medium text-neutral-900">{formData.email}</span>, and our team will follow up
+                  soon.
+                </>
+              ) : (
+                <>
+                  We couldn&rsquo;t send a confirmation email to{" "}
+                  <span className="font-medium text-neutral-900">{formData.email}</span>, but your application was
+                  received and our team will follow up soon. If that address is wrong, contact us at
+                  dominicapsu@gmail.com.
+                </>
+              )}
             </p>
             <Link
               href="/"
@@ -104,6 +118,21 @@ export default function MembershipPage() {
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-10">
+          {/* Honeypot: hidden from people and screen readers; bots that fill it are ignored by the server. */}
+          <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+            <label>
+              Website
+              <input
+                type="text"
+                name="website"
+                value={formData.website}
+                onChange={handleChange}
+                tabIndex={-1}
+                autoComplete="off"
+              />
+            </label>
+          </div>
+
           {/* Membership Application */}
           <section className="rounded-2xl border border-black/10 bg-white p-8 shadow-sm">
             <h2 className="mb-6 text-xl font-semibold">Membership Application</h2>
@@ -301,7 +330,7 @@ export default function MembershipPage() {
             </Field>
 
             <p className="mb-4 text-sm text-neutral-600">
-              I hereby authorize you to deduct the sum of twenty dollars ($25.00) or any amount that may be decided
+              I hereby authorize you to deduct the sum of twenty-five dollars ($25.00) or any amount that may be decided
               from time to time by the general membership, from my salary beginning the month below and every month
               thereafter to be paid to the Dominica Public Service Union as subscription fees.
             </p>
@@ -344,8 +373,8 @@ export default function MembershipPage() {
           </section>
 
           {status === "error" && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {errorMessage}
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {errorMessage} Your details are still filled in, so you can press &ldquo;Try again&rdquo; below.
             </div>
           )}
 
@@ -356,7 +385,7 @@ export default function MembershipPage() {
             whileTap={{ scale: status === "submitting" ? 1 : 0.95 }}
             className="w-full rounded-lg bg-blue-600 px-8 py-3 text-white shadow-[0_0_30px_rgba(37,99,235,0.3)] transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
-            {status === "submitting" ? "Submitting..." : "Submit Application"}
+            {status === "submitting" ? "Submitting..." : status === "error" ? "Try again" : "Submit Application"}
           </motion.button>
         </form>
       </div>

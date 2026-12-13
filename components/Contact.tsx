@@ -6,7 +6,7 @@ import Link from "next/link";
 const socials = [
   {
     label: "Email",
-    href: "dominicapsu@gmail.com",
+    href: "mailto:dominicapsu@gmail.com",
     path: "M2.25 6.75c0-.828.672-1.5 1.5-1.5h16.5c.828 0 1.5.672 1.5 1.5v10.5a1.5 1.5 0 01-1.5 1.5H3.75a1.5 1.5 0 01-1.5-1.5V6.75zm1.5 0l8.25 6 8.25-6",
   },
   {
@@ -49,7 +49,7 @@ export default function Contact() {
           transition={{ duration: 1 }}
           className="mb-10 text-lg text-neutral-600"
         >
-          Reach out to DPSU today &mdash; Register to be apart of this movement TODAY!.
+          Reach out to DPSU today &mdash; Register to be a part of this movement TODAY!
         </motion.p>
 
         <Link href="/membership" className="inline-block">

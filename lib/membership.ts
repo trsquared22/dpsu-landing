@@ -20,6 +20,8 @@ export interface MembershipFormData {
   witnessName: string;
   agreeTerms: boolean;
   agreeDeduction: boolean;
+  /** Honeypot: hidden from people, so only bots fill it in. */
+  website: string;
 }
 
 export const emptyMembershipForm: MembershipFormData = {
@@ -44,6 +46,7 @@ export const emptyMembershipForm: MembershipFormData = {
   witnessName: "",
   agreeTerms: false,
   agreeDeduction: false,
+  website: "",
 };
 
 const requiredStringFields: (keyof MembershipFormData)[] = [
@@ -67,13 +70,16 @@ export function validateMembershipForm(data: MembershipFormData): string | null 
       return `Missing required field: ${field}`;
     }
   }
+  if (data.gender !== "woman" && data.gender !== "man") {
+    return "Please select a gender.";
+  }
   if (!/^\S+@\S+\.\S+$/.test(data.email)) {
     return "Please provide a valid email address.";
   }
-  if (!data.agreeTerms) {
+  if (data.agreeTerms !== true) {
     return "You must agree to the membership rules and regulations.";
   }
-  if (!data.agreeDeduction) {
+  if (data.agreeDeduction !== true) {
     return "You must agree to the salary deduction authorization terms.";
   }
   return null;

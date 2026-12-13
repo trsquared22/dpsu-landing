@@ -48,7 +48,7 @@ const services: Service[] = [
   },
   {
     title: "Insurance Services",
-    desc: "As Partners with the Nagico Insurance Group, DPSU Offers a great health insurance package for it's members.",
+    desc: "As Partners with the Nagico Insurance Group, DPSU offers a great health insurance package for its members.",
     image: "/images/PSU_NAGICO.jpg",
     imagePosition: "top",
     info: "The Dominica Public Service Union (DPSU) partners with Nagico Insurance, a well‑established institution with decades of experience, to provide members with a comprehensive Group Health Scheme. This is one of the most significant benefits negotiated by the DPSU, offering wide‑ranging coverage that includes:",
@@ -64,13 +64,13 @@ const services: Service[] = [
   },
   {
     title: "Instant Kash",
-    desc: "DPSU offers a soft loans to it's members.",
+    desc: "DPSU offers soft loans to its members.",
     image: "/images/pic.png",
     info: "Placeholder info: loan limits, terms, and how to apply will go here.",
   },
   {
     title: "Education",
-    desc: "As Partners with the Cipriani Collage of Labour and Co-Operative studies in Trinidad and Tobago, The DPSU officers scholarships to its members who wishes to study in any related feild being offered.",
+    desc: "As partners with the Cipriani College of Labour and Co-operative Studies in Trinidad and Tobago, the DPSU offers scholarships to members who wish to study in any related field being offered.",
     image: "/images/pic.png",
     info: "Placeholder info: scholarship eligibility and application steps will go here.",
   },
