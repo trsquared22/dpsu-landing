@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, UserCog, Users } from "lucide-react";
+import { History, LayoutDashboard, ShieldCheck, UserCog, Users } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/applications", label: "Applications", icon: Users, exact: false },
   { href: "/admin/team", label: "Team", icon: UserCog, exact: false },
+  { href: "/admin/activity", label: "Activity", icon: History, exact: false },
+  { href: "/admin/account", label: "Account", icon: ShieldCheck, exact: false },
 ];
 
 export function Sidebar({ adminEmail }: { adminEmail?: string }) {

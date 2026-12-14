@@ -1,4 +1,7 @@
+import { headers } from "next/headers";
+
 import { prisma } from "@/lib/db";
+import { getClientIp, isRegistrationRateLimited } from "@/lib/auth/rate-limit";
 import { isMailerConfigured, sendEmail } from "@/lib/mailer";
 import {
   fullName,
@@ -84,6 +87,23 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "Invalid request body." }, { status: 400 });
   }
 
+  // Honeypot: a field hidden from people (components/MembershipForm.tsx) that
+  // form-filling bots tend to populate. Pretend success so they don't adapt.
+  const honeypot = (raw as Record<string, unknown> | null)?.website;
+  if (typeof honeypot === "string" && honeypot.trim() !== "") {
+    return Response.json({ ok: true, emailed: true });
+  }
+
+  if (await isRegistrationRateLimited(getClientIp(await headers()))) {
+    return Response.json(
+      {
+        ok: false,
+        error: "Too many applications have been submitted from your network. Please try again in an hour, or contact us directly.",
+      },
+      { status: 429 }
+    );
+  }
+
   const data = parseMembershipForm(raw);
   if (typeof data === "string") {
     return Response.json({ ok: false, error: data }, { status: 400 });
@@ -115,7 +135,7 @@ export async function POST(request: Request) {
 
   if (!isMailerConfigured() || notificationEmails.length === 0) {
     console.error("Membership application saved but email is not configured; no notifications sent for:", data.email);
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, emailed: false });
   }
 
   const [internalResult, applicantResult] = await Promise.allSettled([
@@ -138,5 +158,6 @@ export async function POST(request: Request) {
     console.error("Failed to send applicant confirmation email:", applicantResult.reason);
   }
 
-  return Response.json({ ok: true });
+  // emailed tells the form whether to promise the applicant a confirmation email.
+  return Response.json({ ok: true, emailed: applicantResult.status === "fulfilled" });
 }

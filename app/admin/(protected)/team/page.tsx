@@ -1,13 +1,13 @@
 import { prisma } from "@/lib/db";
 import { verifySession } from "@/lib/dal";
-import { deleteAdmin } from "@/app/admin/actions";
+import { deleteAdmin, resetAdminTwoFactor } from "@/app/admin/actions";
 import { CreateAdminForm } from "@/components/admin/CreateAdminForm";
 import { ConfirmSubmitButton } from "@/components/admin/ConfirmSubmitButton";
 
 export default async function TeamPage() {
   const [session, admins] = await Promise.all([
     verifySession(),
-    prisma.adminUser.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, email: true, createdAt: true } }),
+    prisma.adminUser.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, email: true, createdAt: true, totpEnabledAt: true } }),
   ]);
 
   return (
@@ -19,6 +19,7 @@ export default async function TeamPage() {
           <thead>
             <tr className="border-b border-black/10 text-xs uppercase tracking-wide text-neutral-500">
               <th className="px-4 py-3 font-medium">Email</th>
+              <th className="px-4 py-3 font-medium">Two-factor</th>
               <th className="px-4 py-3 font-medium">Added</th>
               <th className="px-4 py-3" />
             </tr>
@@ -33,10 +34,33 @@ export default async function TeamPage() {
                     {admin.email}
                     {isSelf && <span className="ml-2 text-xs text-neutral-400">(you)</span>}
                   </td>
+                  <td className="px-4 py-3">
+                    {admin.totpEnabledAt ? (
+                      <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">On</span>
+                    ) : (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Off</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-neutral-500">
                     {admin.createdAt.toLocaleDateString("en-US", { timeZone: "America/Dominica" })}
                   </td>
                   <td className="px-4 py-3 text-right">
+                    <div className="flex items-center justify-end gap-3">
+                    {!isSelf && admin.totpEnabledAt && (
+                      <form
+                        action={async () => {
+                          "use server";
+                          await resetAdminTwoFactor(admin.id);
+                        }}
+                      >
+                        <ConfirmSubmitButton
+                          message={`Reset two-factor for ${admin.email}? They'll be signed out and can sign in with just their password until they set it up again.`}
+                          className="text-xs text-neutral-600 hover:underline"
+                        >
+                          Reset 2FA
+                        </ConfirmSubmitButton>
+                      </form>
+                    )}
                     {!isSelf && !isLastAdmin && (
                       <form
                         action={async () => {
@@ -52,6 +76,7 @@ export default async function TeamPage() {
                         </ConfirmSubmitButton>
                       </form>
                     )}
+                    </div>
                   </td>
                 </tr>
               );

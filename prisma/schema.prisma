@@ -58,10 +58,19 @@ model MembershipApplication {
 }
 
 model AdminUser {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String
-  createdAt    DateTime @default(now())
+  id             String    @id @default(cuid())
+  email          String    @unique
+  passwordHash   String
+  // Bumped on password change / "sign out everywhere"; session JWTs carry the
+  // version they were issued with and stop working once it no longer matches.
+  sessionVersion Int       @default(0)
+  // TOTP two-factor (lib/auth/totp.ts). totpSecret is set when setup starts;
+  // 2FA is only enforced at login once totpEnabledAt is set (setup confirmed).
+  totpSecret     String?
+  totpEnabledAt  DateTime?
+  // Last accepted TOTP time-step, so a code can't be replayed within its window.
+  totpLastStep   Int?
+  createdAt      DateTime  @default(now())
 }
 
 // One row per login attempt (success or failure), keyed by both the email
@@ -76,5 +85,30 @@ model LoginAttempt {
   createdAt DateTime @default(now())
 
   @@index([email, createdAt])
+  @@index([ip, createdAt])
+}
+
+// Append-only record of admin actions (see lib/audit.ts), shown at
+// /admin/activity. adminEmail is copied in so entries stay readable after an
+// admin account is removed.
+model AuditLog {
+  id         String   @id @default(cuid())
+  adminId    String?
+  adminEmail String
+  action     String
+  targetId   String?
+  details    String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// One row per public membership submission, used to rate-limit
+// /api/register by IP (lib/auth/rate-limit.ts). Pruned after 24 hours.
+model RegistrationAttempt {
+  id        String   @id @default(cuid())
+  ip        String
+  createdAt DateTime @default(now())
+
   @@index([ip, createdAt])
 }

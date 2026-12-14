@@ -12,17 +12,18 @@ export const verifySession = cache(async () => {
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const session = await decryptSession(token);
 
-  if (!session?.adminId) {
+  if (!session) {
     redirect("/admin/login");
   }
 
   // The JWT alone stays valid for its full lifetime, so also confirm the admin
-  // still exists - otherwise a removed admin keeps access until it expires.
+  // still exists and the session hasn't been revoked (password change or
+  // "sign out everywhere" bump sessionVersion).
   const admin = await prisma.adminUser.findUnique({
     where: { id: session.adminId },
-    select: { id: true, email: true },
+    select: { id: true, email: true, sessionVersion: true },
   });
-  if (!admin) {
+  if (!admin || admin.sessionVersion !== session.sessionVersion) {
     redirect("/admin/login");
   }
 

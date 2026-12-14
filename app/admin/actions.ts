@@ -6,8 +6,17 @@ import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/db";
 import { verifySession } from "@/lib/dal";
-import { hashPassword, verifyPassword } from "@/lib/auth/password";
-import { encryptSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import { logAdminAction } from "@/lib/audit";
+import { hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from "@/lib/auth/password";
+import { decryptPending2fa, decryptSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
+import {
+  clearPending2faCookie,
+  clearSessionCookie,
+  getPending2faToken,
+  setPending2faCookie,
+  setSessionCookie,
+} from "@/lib/auth/cookies";
+import { verifyTotpCode } from "@/lib/auth/totp";
 import { checkLoginRateLimit, getClientIp, recordLoginAttempt } from "@/lib/auth/rate-limit";
 import { isMailerConfigured, sendEmail } from "@/lib/mailer";
 import { escapeHtml } from "@/lib/html";
@@ -37,28 +46,81 @@ export async function login(_prevState: string | null, formData: FormData): Prom
 
   const admin = await findAdminByEmail(email);
   const passwordValid = await verifyPassword(password, admin?.passwordHash ?? DUMMY_PASSWORD_HASH);
-  await recordLoginAttempt(email, ip, passwordValid);
 
   if (!admin || !passwordValid) {
+    await recordLoginAttempt(email, ip, false);
     return "Invalid email or password.";
   }
 
-  const { token, expiresAt } = await encryptSession(admin.id);
-  const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    expires: expiresAt,
-    path: "/",
-  });
+  const payload = { adminId: admin.id, sessionVersion: admin.sessionVersion };
 
+  // Password is right, but 2FA is on: hand off to the code step. The attempt
+  // is only recorded as a success once the code is accepted too.
+  if (admin.totpEnabledAt && admin.totpSecret) {
+    await setPending2faCookie(payload);
+    redirect("/admin/login/verify");
+  }
+
+  await recordLoginAttempt(email, ip, true);
+  await setSessionCookie(payload);
+  await logAdminAction({ adminId: admin.id, email: admin.email }, "login");
+  redirect("/admin");
+}
+
+const EXPIRED_2FA_MESSAGE = "Your sign-in timed out. Please go back and enter your password again.";
+
+export async function verifyTwoFactor(_prevState: string | null, formData: FormData): Promise<string | null> {
+  const pending = await decryptPending2fa(await getPending2faToken());
+  if (!pending) return EXPIRED_2FA_MESSAGE;
+
+  const admin = await prisma.adminUser.findUnique({ where: { id: pending.adminId } });
+  if (
+    !admin ||
+    admin.sessionVersion !== pending.sessionVersion ||
+    !admin.totpEnabledAt ||
+    !admin.totpSecret
+  ) {
+    await clearPending2faCookie();
+    return EXPIRED_2FA_MESSAGE;
+  }
+
+  const ip = getClientIp(await headers());
+  // Wrong codes count as failed logins for this account, so the same lockout
+  // that protects the password also stops guessing the 6-digit code.
+  const lockoutMessage = await checkLoginRateLimit(admin.email.toLowerCase(), ip);
+  if (lockoutMessage) return lockoutMessage;
+
+  const step = verifyTotpCode(admin.totpSecret, String(formData.get("code") ?? ""));
+  // Atomically claim this time-step so the same code can't be used twice.
+  const claimed =
+    step !== null &&
+    (
+      await prisma.adminUser.updateMany({
+        where: { id: admin.id, OR: [{ totpLastStep: null }, { totpLastStep: { lt: step } }] },
+        data: { totpLastStep: step },
+      })
+    ).count === 1;
+
+  if (!claimed) {
+    await recordLoginAttempt(admin.email.toLowerCase(), ip, false);
+    return "That code isn't valid. Check your authenticator app and try again.";
+  }
+
+  await recordLoginAttempt(admin.email.toLowerCase(), ip, true);
+  await clearPending2faCookie();
+  await setSessionCookie({ adminId: admin.id, sessionVersion: admin.sessionVersion });
+  await logAdminAction({ adminId: admin.id, email: admin.email }, "login", { details: "with two-factor" });
   redirect("/admin");
 }
 
 export async function logout() {
   const cookieStore = await cookies();
-  cookieStore.delete(SESSION_COOKIE_NAME);
+  const session = await decryptSession(cookieStore.get(SESSION_COOKIE_NAME)?.value);
+  if (session) {
+    const admin = await prisma.adminUser.findUnique({ where: { id: session.adminId }, select: { email: true } });
+    if (admin) await logAdminAction({ adminId: session.adminId, email: admin.email }, "logout");
+  }
+  await clearSessionCookie();
   redirect("/admin/login");
 }
 
@@ -168,7 +230,7 @@ async function sendActivationEmailIfNeeded(
 }
 
 export async function createApplication(_prevState: string | null, formData: FormData): Promise<string | null> {
-  await verifySession();
+  const session = await verifySession();
   const data = readApplicationForm(formData);
 
   if (!data.firstName || !data.lastName || !data.email || !data.membershipSignature) {
@@ -179,6 +241,10 @@ export async function createApplication(_prevState: string | null, formData: For
   // "pending" is always the starting status for a brand new record, so this
   // can only fire if someone creates a new application already marked active.
   await sendActivationEmailIfNeeded("pending", created);
+  await logAdminAction(session, "application.create", {
+    id: created.id,
+    details: `${created.firstName} ${created.lastName}`,
+  });
   revalidatePath("/admin");
   revalidatePath("/admin/applications");
   redirect(`/admin/applications/${created.id}`);
@@ -189,7 +255,7 @@ export async function updateApplication(
   _prevState: string | null,
   formData: FormData
 ): Promise<string | null> {
-  await verifySession();
+  const session = await verifySession();
   const data = readApplicationForm(formData);
 
   if (!data.firstName || !data.lastName || !data.email || !data.membershipSignature) {
@@ -203,6 +269,12 @@ export async function updateApplication(
 
   const updated = await prisma.membershipApplication.update({ where: { id }, data });
   await sendActivationEmailIfNeeded(existing.status, updated);
+  await logAdminAction(session, "application.update", {
+    id,
+    details:
+      `${updated.firstName} ${updated.lastName}` +
+      (existing.status !== updated.status ? ` (status ${existing.status} → ${updated.status})` : ""),
+  });
 
   revalidatePath("/admin");
   revalidatePath("/admin/applications");
@@ -211,7 +283,7 @@ export async function updateApplication(
 }
 
 export async function updateApplicationStatus(id: string, status: string) {
-  await verifySession();
+  const session = await verifySession();
   if (!isApplicationStatus(status)) return;
 
   const existing = await prisma.membershipApplication.findUniqueOrThrow({
@@ -221,6 +293,10 @@ export async function updateApplicationStatus(id: string, status: string) {
 
   const updated = await prisma.membershipApplication.update({ where: { id }, data: { status } });
   await sendActivationEmailIfNeeded(existing.status, updated);
+  await logAdminAction(session, "application.status", {
+    id,
+    details: `${updated.firstName} ${updated.lastName}: ${existing.status} → ${updated.status}`,
+  });
 
   revalidatePath("/admin");
   revalidatePath("/admin/applications");
@@ -228,23 +304,30 @@ export async function updateApplicationStatus(id: string, status: string) {
 }
 
 export async function deleteApplication(id: string) {
-  await verifySession();
-  await prisma.membershipApplication.delete({ where: { id } });
+  const session = await verifySession();
+  const deleted = await prisma.membershipApplication.delete({
+    where: { id },
+    select: { firstName: true, lastName: true, email: true },
+  });
+  await logAdminAction(session, "application.delete", {
+    id,
+    details: `${deleted.firstName} ${deleted.lastName} <${deleted.email}>`,
+  });
   revalidatePath("/admin");
   revalidatePath("/admin/applications");
   redirect("/admin/applications");
 }
 
 export async function createAdmin(_prevState: string | null, formData: FormData): Promise<string | null> {
-  await verifySession();
+  const session = await verifySession();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
 
   if (!email || !password) {
     return "Email and password are required.";
   }
-  if (password.length < 8) {
-    return "Password must be at least 8 characters.";
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
   }
 
   const existing = await findAdminByEmail(email);
@@ -253,7 +336,8 @@ export async function createAdmin(_prevState: string | null, formData: FormData)
   }
 
   const passwordHash = await hashPassword(password);
-  await prisma.adminUser.create({ data: { email, passwordHash } });
+  const created = await prisma.adminUser.create({ data: { email, passwordHash } });
+  await logAdminAction(session, "admin.create", { id: created.id, details: email });
 
   revalidatePath("/admin/team");
   return `Admin account created for ${email}.`;
@@ -270,6 +354,22 @@ export async function deleteAdmin(id: string) {
     return; // never allow removing the last remaining admin account
   }
 
-  await prisma.adminUser.delete({ where: { id } });
+  const removed = await prisma.adminUser.delete({ where: { id }, select: { email: true } });
+  await logAdminAction(session, "admin.delete", { id, details: removed.email });
+  revalidatePath("/admin/team");
+}
+
+// For an admin who lost their authenticator device. Also signs them out
+// everywhere; they can sign back in with just their password and re-enrol.
+export async function resetAdminTwoFactor(id: string) {
+  const session = await verifySession();
+  if (id === session.adminId) return; // use the Account page for your own
+
+  const target = await prisma.adminUser.update({
+    where: { id },
+    data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, sessionVersion: { increment: 1 } },
+    select: { email: true },
+  });
+  await logAdminAction(session, "admin.reset_2fa", { id, details: target.email });
   revalidatePath("/admin/team");
 }

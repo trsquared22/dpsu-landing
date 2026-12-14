@@ -33,6 +33,9 @@ export default function MembershipForm({ establishments }: { establishments: Est
   const [formData, setFormData] = useState<MembershipFormData>(emptyMembershipForm);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [toast, setToast] = useState<ToastData | null>(null);
+  const [confirmationEmailed, setConfirmationEmailed] = useState(true);
+  // Honeypot - hidden from people, see app/api/register/route.ts.
+  const [website, setWebsite] = useState("");
 
   const selectedEstablishment = establishments.find((e) => e.entity === formData.establishment);
   const subOptions = selectedEstablishment?.subOptions ?? [];
@@ -61,12 +64,13 @@ export default function MembershipForm({ establishments }: { establishments: Est
       const res = await fetch("/api/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, website }),
       });
       const result = await res.json();
       if (!res.ok || !result.ok) {
         throw new Error(result.error || "Something went wrong. Please try again.");
       }
+      setConfirmationEmailed(result.emailed !== false);
       setStatus("success");
     } catch (err) {
       setStatus("error");
@@ -89,9 +93,20 @@ export default function MembershipForm({ establishments }: { establishments: Est
           >
             <h1 className="mb-4 text-3xl font-bold md:text-4xl">Application received!</h1>
             <p className="mb-8 text-neutral-600">
-              Thank you for applying to the Dominica Public Service Union. We&rsquo;ve emailed a confirmation to{" "}
-              <span className="font-medium text-neutral-900">{formData.email}</span>, and our team will follow up
-              soon.
+              Thank you for applying to the Dominica Public Service Union.{" "}
+              {confirmationEmailed ? (
+                <>
+                  We&rsquo;ve emailed a confirmation to{" "}
+                  <span className="font-medium text-neutral-900">{formData.email}</span>, and our team will follow
+                  up soon.
+                </>
+              ) : (
+                <>
+                  Your application has been saved and our team will follow up at{" "}
+                  <span className="font-medium text-neutral-900">{formData.email}</span> soon. (We couldn&rsquo;t
+                  send a confirmation email right now, but you don&rsquo;t need to apply again.)
+                </>
+              )}
             </p>
             <Link
               href="/"
@@ -119,6 +134,21 @@ export default function MembershipForm({ establishments }: { establishments: Est
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-10">
+          {/* Honeypot: visually hidden and skipped by keyboard/screen readers,
+              so only bots fill it in. */}
+          <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
+            <label>
+              Website
+              <input
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+              />
+            </label>
+          </div>
           {/* Membership Application */}
           <section className="rounded-2xl border border-black/10 bg-white p-8 shadow-sm">
             <h2 className="mb-6 text-xl font-semibold">Membership Application</h2>

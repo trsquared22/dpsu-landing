@@ -1,9 +1,10 @@
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db";
 import { verifySession } from "@/lib/dal";
+import { logAdminAction } from "@/lib/audit";
 
 export async function GET() {
-  await verifySession();
+  const session = await verifySession();
 
   const applications = await prisma.membershipApplication.findMany({
     orderBy: { createdAt: "desc" },
@@ -57,6 +58,7 @@ export async function GET() {
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
+  await logAdminAction(session, "application.export", { details: `${applications.length} applications` });
   const filename = `dpsu-membership-applications-${new Date().toISOString().slice(0, 10)}.xlsx`;
 
   return new Response(buffer, {

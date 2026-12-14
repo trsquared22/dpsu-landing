@@ -3,6 +3,10 @@
 import { useActionState, useRef, useEffect } from "react";
 import { createAdmin } from "@/app/admin/actions";
 
+// Keep in step with MIN_PASSWORD_LENGTH in lib/auth/password.ts (that module
+// is server-side; the server re-checks regardless).
+const MIN_PASSWORD_LENGTH = 10;
+
 const inputClass =
   "w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20";
 const labelClass = "mb-1 block text-xs font-medium text-neutral-600";
@@ -25,7 +29,7 @@ export function CreateAdminForm() {
         </div>
         <div>
           <label className={labelClass}>Password</label>
-          <input type="password" name="password" className={inputClass} minLength={8} required />
+          <input type="password" name="password" className={inputClass} minLength={MIN_PASSWORD_LENGTH} required />
         </div>
       </div>
       {message && (
