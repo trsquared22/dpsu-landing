@@ -63,6 +63,54 @@ const requiredStringFields: (keyof MembershipFormData)[] = [
   "membershipSignature",
 ];
 
+const MAX_TEXT_LENGTH = 200;
+// A drawn signature is a PNG data URL from the signature pad; ~500 KB is far
+// more than a real signature needs while still blocking abusive payloads.
+const MAX_SIGNATURE_LENGTH = 500_000;
+const DRAWN_SIGNATURE_PREFIX = "data:image/png;base64,";
+
+export function isDrawnSignature(signature: string): boolean {
+  return signature.startsWith(DRAWN_SIGNATURE_PREFIX);
+}
+
+// Coerces an untrusted JSON body into MembershipFormData so later code can
+// safely call string methods on every field. Returns an error message if the
+// body is unusable.
+export function parseMembershipForm(raw: unknown): MembershipFormData | string {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return "Invalid request body.";
+  }
+  const input = raw as Record<string, unknown>;
+  const result = { ...emptyMembershipForm } as Record<string, string | boolean>;
+
+  for (const key of Object.keys(emptyMembershipForm) as (keyof MembershipFormData)[]) {
+    const value = input[key];
+    if (typeof emptyMembershipForm[key] === "boolean") {
+      result[key] = value === true;
+      continue;
+    }
+    if (value === undefined || value === null) continue;
+    if (typeof value !== "string") return `Invalid value for field: ${key}`;
+    const limit = key === "membershipSignature" ? MAX_SIGNATURE_LENGTH : MAX_TEXT_LENGTH;
+    if (value.length > limit) return `Value too long for field: ${key}`;
+    result[key] = value.trim();
+  }
+
+  const data = result as unknown as MembershipFormData;
+  if (data.gender !== "" && data.gender !== "female" && data.gender !== "male") {
+    return "Invalid value for field: gender";
+  }
+  // Anything that looks like an image must be the exact PNG data URL format
+  // the signature pad produces (it gets rendered as an <img> in admin/email).
+  if (data.membershipSignature.startsWith("data:") && !isDrawnSignature(data.membershipSignature)) {
+    return "Invalid signature format.";
+  }
+  if (!isDrawnSignature(data.membershipSignature) && data.membershipSignature.length > MAX_TEXT_LENGTH) {
+    return "Value too long for field: membershipSignature";
+  }
+  return data;
+}
+
 export function validateMembershipForm(data: MembershipFormData): string | null {
   for (const field of requiredStringFields) {
     const value = data[field];

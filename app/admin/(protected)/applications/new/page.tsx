@@ -1,8 +1,10 @@
 import { ApplicationForm, emptyApplicationDefaults } from "@/components/admin/ApplicationForm";
 import { createApplication } from "@/app/admin/actions";
 import { getEstablishments } from "@/sanity/lib/queries";
+import { verifySession } from "@/lib/dal";
 
 export default async function NewApplicationPage() {
+  await verifySession();
   const establishments = await getEstablishments();
 
   return (

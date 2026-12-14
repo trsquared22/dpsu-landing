@@ -97,6 +97,7 @@ export function ApplicationForm({
   // Sanity (selected is undefined) - either way, fall back to free text
   // below rather than risk silently discarding the saved value.
   const canPickMinistry = subOptions.length > 0;
+  const hasDrawnSignature = defaults.membershipSignature.startsWith("data:image");
 
   return (
     <form action={formAction} className="space-y-6">
@@ -169,14 +170,20 @@ export function ApplicationForm({
         <input type="email" className={inputClass} name="email" defaultValue={defaults.email} required />
       </Field>
 
-      <Field label="Signature (typed name or leave a note)">
-        <input
-          className={inputClass}
-          name="membershipSignature"
-          defaultValue={defaults.membershipSignature}
-          required
-        />
-      </Field>
+      {hasDrawnSignature ? (
+        // Drawn signatures are a large base64 image (shown above the form);
+        // keep it intact rather than exposing it in an editable text box.
+        <input type="hidden" name="membershipSignature" value={defaults.membershipSignature} />
+      ) : (
+        <Field label="Signature (typed name or leave a note)">
+          <input
+            className={inputClass}
+            name="membershipSignature"
+            defaultValue={defaults.membershipSignature}
+            required
+          />
+        </Field>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Payment method">

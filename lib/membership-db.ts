@@ -7,6 +7,10 @@ function orNull(value: string): string | null {
 // Maps the public form's MembershipFormData (empty string = "no value") to
 // Prisma's MembershipApplication create input (null = "no value").
 export function toMembershipApplicationData(data: MembershipFormData) {
+  // The public form keeps values from the payment section the applicant
+  // switched away from; only store the fields for the method they chose.
+  const isSalaryDeduction = data.paymentMethod === "salary_deduction";
+  const salaryOnly = (value: string) => (isSalaryDeduction ? orNull(value) : null);
   return {
     gender: orNull(data.gender),
     firstName: data.firstName,
@@ -23,14 +27,14 @@ export function toMembershipApplicationData(data: MembershipFormData) {
     occupation: data.occupation,
     membershipSignature: data.membershipSignature,
     paymentMethod: data.paymentMethod,
-    establishment: orNull(data.establishment),
-    ministryDepartment: orNull(data.ministryDepartment),
-    placeOfWork: orNull(data.placeOfWork),
-    accountingOfficer: orNull(data.accountingOfficer),
-    deductionStartMonth: orNull(data.deductionStartMonth),
-    firstPaymentDate: orNull(data.firstPaymentDate),
+    establishment: salaryOnly(data.establishment),
+    ministryDepartment: salaryOnly(data.ministryDepartment),
+    placeOfWork: salaryOnly(data.placeOfWork),
+    accountingOfficer: salaryOnly(data.accountingOfficer),
+    deductionStartMonth: salaryOnly(data.deductionStartMonth),
+    firstPaymentDate: isSalaryDeduction ? null : orNull(data.firstPaymentDate),
     witnessName: orNull(data.witnessName),
     agreeTerms: data.agreeTerms,
-    agreeDeduction: data.agreeDeduction,
+    agreeDeduction: isSalaryDeduction && data.agreeDeduction,
   };
 }

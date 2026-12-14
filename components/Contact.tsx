@@ -50,7 +50,7 @@ export default function Contact({ email, phone, facebookUrl }: ContactProps) {
           transition={{ duration: 1 }}
           className="mb-10 text-lg text-neutral-600"
         >
-          Reach out to DPSU today &mdash; Register to be apart of this movement TODAY!.
+          Reach out to DPSU today &mdash; Register to be a part of this movement TODAY!
         </motion.p>
 
         <Link href="/membership" className="inline-block">

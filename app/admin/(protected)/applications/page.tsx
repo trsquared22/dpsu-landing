@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { verifySession } from "@/lib/dal";
 import { deleteApplication } from "@/app/admin/actions";
 import { StatusSelect } from "@/components/admin/StatusSelect";
+import { ConfirmSubmitButton } from "@/components/admin/ConfirmSubmitButton";
 
 const SORTABLE_COLUMNS = {
   name: { lastName: "asc" as const },
@@ -44,6 +46,7 @@ export default async function ApplicationsListPage({
 }: {
   searchParams: Promise<{ sortBy?: string; order?: string; status?: string; q?: string }>;
 }) {
+  await verifySession();
   const params = await searchParams;
   const sortBy: SortColumn = isSortColumn(params.sortBy) ? params.sortBy : "submitted";
   const order: "asc" | "desc" = params.order === "asc" ? "asc" : "desc";
@@ -228,9 +231,12 @@ export default async function ApplicationsListPage({
                           await deleteApplication(app.id);
                         }}
                       >
-                        <button type="submit" className="text-xs text-red-600 hover:underline">
+                        <ConfirmSubmitButton
+                          message={`Permanently delete the application for ${app.firstName} ${app.lastName}?`}
+                          className="text-xs text-red-600 hover:underline"
+                        >
                           Delete
-                        </button>
+                        </ConfirmSubmitButton>
                       </form>
                     </div>
                   </td>

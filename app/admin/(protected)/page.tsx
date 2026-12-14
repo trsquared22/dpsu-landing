@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { verifySession } from "@/lib/dal";
 
 const STATUS_ORDER = ["pending", "active", "inactive"] as const;
 
@@ -87,10 +88,11 @@ function calculateAge(dateOfBirth: string): number | null {
 }
 
 export default async function AdminDashboardPage() {
+  await verifySession();
   const [total, statusGrouped, genderGrouped, paymentGrouped, establishmentGrouped, dobRows] = await Promise.all([
     prisma.membershipApplication.count(),
     prisma.membershipApplication.groupBy({ by: ["status"], _count: { status: true } }),
-    prisma.membershipApplication.groupBy({ by: ["gender"], _count: { gender: true } }),
+    prisma.membershipApplication.groupBy({ by: ["gender"], _count: { _all: true } }),
     prisma.membershipApplication.groupBy({ by: ["paymentMethod"], _count: { paymentMethod: true } }),
     prisma.membershipApplication.groupBy({
       by: ["establishment"],
@@ -106,7 +108,7 @@ export default async function AdminDashboardPage() {
 
   const genderLabel: Record<string, string> = { male: "Male", female: "Female" };
   const genderEntries = genderGrouped
-    .map((g) => ({ label: genderLabel[g.gender ?? ""] ?? g.gender ?? "Not specified", count: g._count.gender }))
+    .map((g) => ({ label: genderLabel[g.gender ?? ""] ?? g.gender ?? "Not specified", count: g._count._all }))
     .sort((a, b) => b.count - a.count);
 
   const paymentLabel: Record<string, string> = {

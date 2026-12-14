@@ -16,13 +16,20 @@ export const verifySession = cache(async () => {
     redirect("/admin/login");
   }
 
-  return { adminId: session.adminId };
+  // The JWT alone stays valid for its full lifetime, so also confirm the admin
+  // still exists - otherwise a removed admin keeps access until it expires.
+  const admin = await prisma.adminUser.findUnique({
+    where: { id: session.adminId },
+    select: { id: true, email: true },
+  });
+  if (!admin) {
+    redirect("/admin/login");
+  }
+
+  return { adminId: admin.id, email: admin.email };
 });
 
 export const getCurrentAdmin = cache(async () => {
   const session = await verifySession();
-  return prisma.adminUser.findUnique({
-    where: { id: session.adminId },
-    select: { id: true, email: true },
-  });
+  return { id: session.adminId, email: session.email };
 });

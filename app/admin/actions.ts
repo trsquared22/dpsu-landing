@@ -10,9 +10,18 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { encryptSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { checkLoginRateLimit, getClientIp, recordLoginAttempt } from "@/lib/auth/rate-limit";
 import { isMailerConfigured, sendEmail } from "@/lib/mailer";
+import { escapeHtml } from "@/lib/html";
+
+// Compared against when no admin matches, so a failed login takes as long
+// whether or not the email exists (no account enumeration via timing).
+const DUMMY_PASSWORD_HASH = "$2b$12$j0v7EJ2YNcPrkSlVmhEuyuobq5Fw2G9eijIymHXGBKuU0ROHpqTGa";
+
+function findAdminByEmail(email: string) {
+  return prisma.adminUser.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
+}
 
 export async function login(_prevState: string | null, formData: FormData): Promise<string | null> {
-  const email = String(formData.get("email") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
 
   if (!email || !password) {
@@ -26,8 +35,8 @@ export async function login(_prevState: string | null, formData: FormData): Prom
     return lockoutMessage;
   }
 
-  const admin = await prisma.adminUser.findUnique({ where: { email } });
-  const passwordValid = admin ? await verifyPassword(password, admin.passwordHash) : false;
+  const admin = await findAdminByEmail(email);
+  const passwordValid = await verifyPassword(password, admin?.passwordHash ?? DUMMY_PASSWORD_HASH);
   await recordLoginAttempt(email, ip, passwordValid);
 
   if (!admin || !passwordValid) {
@@ -127,7 +136,7 @@ function readApplicationForm(formData: FormData) {
 function buildAcceptanceEmailHtml(firstName: string): string {
   return `
     <div style="font-family:Arial,Helvetica,sans-serif;color:#171717;">
-      <h2 style="color:#2563eb;">Welcome to the Dominica Public Service Union, ${firstName}!</h2>
+      <h2 style="color:#2563eb;">Welcome to the Dominica Public Service Union, ${escapeHtml(firstName)}!</h2>
       <p>We're pleased to confirm that your membership application has been reviewed and accepted.</p>
       <p>You are now an active member of the Dominica Public Service Union (DPSU). Thank you for joining us in
       standing together for workers' rights and benefits.</p>
@@ -228,7 +237,7 @@ export async function deleteApplication(id: string) {
 
 export async function createAdmin(_prevState: string | null, formData: FormData): Promise<string | null> {
   await verifySession();
-  const email = String(formData.get("email") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
 
   if (!email || !password) {
@@ -238,7 +247,7 @@ export async function createAdmin(_prevState: string | null, formData: FormData)
     return "Password must be at least 8 characters.";
   }
 
-  const existing = await prisma.adminUser.findUnique({ where: { email } });
+  const existing = await findAdminByEmail(email);
   if (existing) {
     return "An admin with that email already exists.";
   }

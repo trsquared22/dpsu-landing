@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { verifySession } from "@/lib/dal";
 import { deleteAdmin } from "@/app/admin/actions";
 import { CreateAdminForm } from "@/components/admin/CreateAdminForm";
+import { ConfirmSubmitButton } from "@/components/admin/ConfirmSubmitButton";
 
 export default async function TeamPage() {
   const [session, admins] = await Promise.all([
@@ -43,9 +44,12 @@ export default async function TeamPage() {
                           await deleteAdmin(admin.id);
                         }}
                       >
-                        <button type="submit" className="text-xs text-red-600 hover:underline">
+                        <ConfirmSubmitButton
+                          message={`Remove admin access for ${admin.email}?`}
+                          className="text-xs text-red-600 hover:underline"
+                        >
                           Remove
-                        </button>
+                        </ConfirmSubmitButton>
                       </form>
                     )}
                   </td>

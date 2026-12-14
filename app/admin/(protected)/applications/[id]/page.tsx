@@ -1,10 +1,13 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { verifySession } from "@/lib/dal";
+import { ConfirmSubmitButton } from "@/components/admin/ConfirmSubmitButton";
 import { ApplicationForm, type ApplicationDefaults } from "@/components/admin/ApplicationForm";
 import { deleteApplication, updateApplication } from "@/app/admin/actions";
 import { getEstablishments } from "@/sanity/lib/queries";
 
 export default async function EditApplicationPage({ params }: { params: Promise<{ id: string }> }) {
+  await verifySession();
   const { id } = await params;
   const [app, establishments] = await Promise.all([
     prisma.membershipApplication.findUnique({ where: { id } }),
@@ -57,9 +60,12 @@ export default async function EditApplicationPage({ params }: { params: Promise<
             await deleteApplication(app.id);
           }}
         >
-          <button type="submit" className="text-sm text-red-600 hover:underline">
+          <ConfirmSubmitButton
+            message={`Permanently delete the application for ${app.firstName} ${app.lastName}?`}
+            className="text-sm text-red-600 hover:underline"
+          >
             Delete
-          </button>
+          </ConfirmSubmitButton>
         </form>
       </div>
       <div className="rounded-2xl border border-black/10 bg-white p-6">

@@ -27,6 +27,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ revalidated: true, type: body._type, now: Date.now() });
   } catch (err) {
-    return NextResponse.json({ message: (err as Error).message }, { status: 500 });
+    console.error("Sanity revalidate webhook failed:", err);
+    return NextResponse.json({ message: "Internal error" }, { status: 500 });
   }
 }

@@ -1,15 +1,14 @@
 import { prisma } from "@/lib/db";
 import { isMailerConfigured, sendEmail } from "@/lib/mailer";
-import { fullName, validateMembershipForm, type MembershipFormData } from "@/lib/membership";
+import {
+  fullName,
+  isDrawnSignature,
+  parseMembershipForm,
+  validateMembershipForm,
+  type MembershipFormData,
+} from "@/lib/membership";
 import { toMembershipApplicationData } from "@/lib/membership-db";
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+import { escapeHtml } from "@/lib/html";
 
 function row(label: string, value: string): string {
   if (!value) return "";
@@ -18,8 +17,8 @@ function row(label: string, value: string): string {
 
 function signatureRow(signature: string): string {
   if (!signature) return "";
-  const cell = signature.startsWith("data:image")
-    ? `<img src="${signature}" alt="Signature" style="max-height:80px;border:1px solid #e5e5e5;border-radius:4px;padding:4px;background:#fff;" />`
+  const cell = isDrawnSignature(signature)
+    ? `<img src="${escapeHtml(signature)}" alt="Signature" style="max-height:80px;border:1px solid #e5e5e5;border-radius:4px;padding:4px;background:#fff;" />`
     : `<span style="font-weight:600;">${escapeHtml(signature)}</span>`;
   return `<tr><td style="padding:4px 12px 4px 0;color:#525252;white-space:nowrap;vertical-align:top;">Membership signature</td><td style="padding:4px 0;">${cell}</td></tr>`;
 }
@@ -67,7 +66,9 @@ function buildApplicantEmailHtml(data: MembershipFormData): string {
   return `
     <div style="font-family:Arial,Helvetica,sans-serif;color:#171717;">
       <h2 style="color:#2563eb;">Thank you for applying, ${escapeHtml(data.firstName)}!</h2>
-      <p>We've received your application for membership with the Dominica Public Service Union (DPSU), along with your salary deduction authorization.</p>
+      <p>We've received your application for membership with the Dominica Public Service Union (DPSU)${
+        data.paymentMethod === "salary_deduction" ? ", along with your salary deduction authorization" : ""
+      }.</p>
       <p>A member of our team will review your application and follow up if anything further is needed.</p>
       <p style="margin-top:24px;color:#525252;font-size:14px;">If you did not submit this application, please contact us at dominicapsu@gmail.com.</p>
       <p style="margin-top:24px;">&mdash; Dominica Public Service Union</p>
@@ -76,11 +77,16 @@ function buildApplicantEmailHtml(data: MembershipFormData): string {
 }
 
 export async function POST(request: Request) {
-  let data: MembershipFormData;
+  let raw: unknown;
   try {
-    data = await request.json();
+    raw = await request.json();
   } catch {
     return Response.json({ ok: false, error: "Invalid request body." }, { status: 400 });
+  }
+
+  const data = parseMembershipForm(raw);
+  if (typeof data === "string") {
+    return Response.json({ ok: false, error: data }, { status: 400 });
   }
 
   const validationError = validateMembershipForm(data);
@@ -95,7 +101,7 @@ export async function POST(request: Request) {
   try {
     await prisma.membershipApplication.create({ data: toMembershipApplicationData(data) });
   } catch (err) {
-    console.error("Failed to save membership application:", err, data);
+    console.error("Failed to save membership application for:", data.email, err);
     return Response.json(
       { ok: false, error: "Failed to save your application. Please try again shortly." },
       { status: 500 }
@@ -108,7 +114,7 @@ export async function POST(request: Request) {
     .filter(Boolean);
 
   if (!isMailerConfigured() || notificationEmails.length === 0) {
-    console.error("Membership application saved but email is not configured:", data);
+    console.error("Membership application saved but email is not configured; no notifications sent for:", data.email);
     return Response.json({ ok: true });
   }
 
@@ -126,7 +132,7 @@ export async function POST(request: Request) {
   ]);
 
   if (internalResult.status === "rejected") {
-    console.error("Failed to send internal notification email:", internalResult.reason, data);
+    console.error("Failed to send internal notification email for:", data.email, internalResult.reason);
   }
   if (applicantResult.status === "rejected") {
     console.error("Failed to send applicant confirmation email:", applicantResult.reason);
