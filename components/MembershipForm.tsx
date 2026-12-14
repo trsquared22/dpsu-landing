@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { emptyMembershipForm, type MembershipFormData } from "@/lib/membership";
@@ -128,8 +129,19 @@ export default function MembershipForm({ establishments }: { establishments: Est
           &larr; Back to home
         </Link>
 
-        <h1 className="mb-3 text-4xl font-bold md:text-5xl">Application for Membership</h1>
-        <p className="mb-12 text-lg text-neutral-600">
+        <div className="mb-8 flex justify-center">
+          <Image
+            src="/images/logo.png"
+            alt="Dominica Public Service Union logo"
+            width={112}
+            height={112}
+            className="h-28 w-28 rounded-full border border-black/10 bg-white object-contain p-2 shadow-sm"
+            priority
+          />
+        </div>
+
+        <h1 className="mb-3 text-center text-4xl font-bold md:text-5xl">Application for Membership</h1>
+        <p className="mb-12 text-center text-lg text-neutral-600">
           Join the Dominica Public Service Union and set up your monthly subscription payment in one step.
         </p>
 
